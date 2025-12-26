@@ -22,15 +22,31 @@ if MONGODB_URI:
         mongo_client = MongoClient(MONGODB_URI)
         db = mongo_client.get_database("form")
         collection = db.get_collection("anket")
+        # additional collections for auth and verification codes
+        admin_collection = db.get_collection("admin")
+        codes_collection = db.get_collection("verification_codes")
     except Exception:
         mongo_client = None
         collection = None
+        admin_collection = None
+        codes_collection = None
 
 # Auth persistence for admin credentials and email
 AUTH_FILE = "auth.json"
 ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "sldrknsss@gmail.com")
 
 def load_auth():
+    # prefer MongoDB-stored admin if available
+    if 'admin_collection' in globals() and admin_collection is not None:
+        try:
+            doc = admin_collection.find_one({})
+            if doc:
+                # remove MongoDB _id
+                doc.pop('_id', None)
+                return doc
+        except Exception:
+            pass
+    # fallback to file-based auth
     if os.path.exists(AUTH_FILE):
         try:
             with open(AUTH_FILE, "r", encoding="utf-8") as f:
@@ -43,22 +59,58 @@ def load_auth():
         "password": os.environ.get("ADMIN_PASS", "secret123"),
         "email": ADMIN_EMAIL,
     }
+    # persist to MongoDB if available, else to file
     try:
-        with open(AUTH_FILE, "w", encoding="utf-8") as f:
-            json.dump(auth, f, ensure_ascii=False, indent=2)
+        if 'admin_collection' in globals() and admin_collection is not None:
+            admin_collection.replace_one({}, auth, upsert=True)
+        else:
+            with open(AUTH_FILE, "w", encoding="utf-8") as f:
+                json.dump(auth, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
     return auth
 
 
 def save_auth(auth):
-    with open(AUTH_FILE, "w", encoding="utf-8") as f:
-        json.dump(auth, f, ensure_ascii=False, indent=2)
+    # save to MongoDB if available, else to file
+    try:
+        if 'admin_collection' in globals() and admin_collection is not None:
+            admin_collection.replace_one({}, auth, upsert=True)
+        else:
+            with open(AUTH_FILE, "w", encoding="utf-8") as f:
+                json.dump(auth, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
 
 
 # Temporary in-memory store for verification codes: {email: (code, expiry_ts)}
 import time, random
 VERIFICATION_CODES = {}
+
+
+def store_verification_code(email, code, expiry):
+    # persist to MongoDB if available
+    try:
+        if 'codes_collection' in globals() and codes_collection is not None:
+            codes_collection.replace_one({'email': email}, {'email': email, 'code': code, 'expiry': expiry}, upsert=True)
+            return
+    except Exception:
+        pass
+    VERIFICATION_CODES[email] = (code, expiry)
+
+
+def get_and_remove_verification_code(email):
+    # try MongoDB first
+    try:
+        if 'codes_collection' in globals() and codes_collection is not None:
+            doc = codes_collection.find_one({'email': email})
+            if doc:
+                codes_collection.delete_one({'_id': doc.get('_id')})
+                return doc.get('code'), doc.get('expiry')
+    except Exception:
+        pass
+    # fallback to in-memory
+    return VERIFICATION_CODES.pop(email, (None, None))
 
 
 def gen_code():
@@ -173,7 +225,7 @@ def reset_request():
             return redirect(url_for('reset_request'))
         code = gen_code()
         expiry = time.time() + 10 * 60
-        VERIFICATION_CODES[email] = (code, expiry)
+        store_verification_code(email, code, expiry)
         ok, msg = send_email(email, 'Doğrulama Kodu', f'Yenileme kodunuz: {code}')
         if ok:
             flash('Doğrulama kodu gönderildi. E-postanızı kontrol edin.')
@@ -188,11 +240,10 @@ def reset_verify():
     if request.method == 'POST':
         email = request.form.get('email')
         code = request.form.get('code')
-        stored = VERIFICATION_CODES.get(email)
-        if not stored:
+        stored_code, expiry = get_and_remove_verification_code(email)
+        if not stored_code:
             flash('Kod bulunamadı veya süresi doldu.')
             return redirect(url_for('reset_verify'))
-        stored_code, expiry = stored
         if time.time() > expiry:
             VERIFICATION_CODES.pop(email, None)
             flash('Kodun süresi doldu.')
@@ -254,4 +305,5 @@ def survey():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(debug=True, port=port)
+    debug_mode = os.environ.get("FLASK_ENV", "production") == "development"
+    app.run(host="0.0.0.0", port=port, debug=debug_mode)
