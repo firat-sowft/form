@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{% block title %}Giriş / Anket{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="card">
+    <h2>Admin Girişi</h2>
+    <form action="{{ url_for('login') }}" method="post">
+      <label>Kullanıcı adı</label>
+      <input name="username" required>
+      <label>Parola</label>
+      <input name="password" type="password" required>
+      <button type="submit">Giriş</button>
+    </form>
+    <p class="hint">Örnek: kullanıcı <strong>admin</strong>, parola <strong>secret123</strong></p>
+    <p><a href="{{ url_for('reset_request') }}">Şifremi değiştir</a></p>
+  </div>
+  <div class="card">
+    <h2>Anket</h2>
+    <p>Formu doldurmak için aşağıya tıklayın.</p>
+    <a class="btn" href="{{ url_for('survey') }}">Anketi Aç</a>
+  </div>
+</div>
+{% endblock %}

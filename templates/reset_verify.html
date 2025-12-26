@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block title %}Şifre Yenile - Kod Doğrula{% endblock %}
+{% block content %}
+<h2>Doğrulama Kodu</h2>
+<form method="post">
+  <label>E-posta</label>
+  <input name="email" type="email" required>
+  <label>Kod</label>
+  <input name="code" required>
+  <button type="submit">Doğrula</button>
+</form>
+<p><a href="{{ url_for('reset_request') }}">Kodu yeniden iste</a></p>
+{% endblock %}

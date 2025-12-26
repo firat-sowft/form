@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% block title %}Admin - Cevaplar{% endblock %}
+{% block content %}
+<h2>Alınan Anketler</h2>
+<p><a href="{{ url_for('logout') }}">Çıkış</a></p>
+{% if entries %}
+<table>
+  <thead><tr><th>Ad Soyad</th><th>Renk</th><th>Nereli</th><th>Email</th></tr></thead>
+  <tbody>
+  {% for e in entries %}
+    <tr><td>{{ e.name }}</td><td>{{ e.color }}</td><td>{{ e.city }}</td><td>{{ e.email }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>Henüz kayıt yok.</p>
+{% endif %}
+{% endblock %}

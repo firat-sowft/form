@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}Şifre Yenile - İstek{% endblock %}
+{% block content %}
+<h2>Şifre Yenileme - Kod Gönder</h2>
+<p>Admin e-posta adresine doğrulama kodu gönderilecektir.</p>
+<form method="post">
+  <label>E-posta</label>
+  <input name="email" type="email" required>
+  <button type="submit">Kodu Gönder</button>
+</form>
+<p><a href="{{ url_for('index') }}">Geri</a></p>
+{% endblock %}
